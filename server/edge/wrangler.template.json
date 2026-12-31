@@ -8,5 +8,12 @@
   "logpush": false,
   "observability": { "enabled": false },
   "vars": { "PUBLIC_HOST": "shado.<subdomain>.workers.dev" },
+  "ratelimits": [
+    { "name": "LIBRARY_BURST", "namespace_id": "876505", "simple": { "limit": 3, "period": 10 } },
+    { "name": "LIBRARY_LIMIT", "namespace_id": "876501", "simple": { "limit": 12, "period": 60 } },
+    { "name": "JOB_LIMIT", "namespace_id": "876502", "simple": { "limit": 4, "period": 60 } },
+    { "name": "PRACTICE_LIMIT", "namespace_id": "876503", "simple": { "limit": 20, "period": 60 } },
+    { "name": "ANALYSIS_LIMIT", "namespace_id": "876504", "simple": { "limit": 60, "period": 60 } }
+  ],
   "vpc_services": [{ "binding": "ORIGIN", "service_id": "<service-id>" }]
 }
