@@ -15,7 +15,8 @@ file=$root/tokens/$TOKEN_ID
 
 ingress=shadow-public-ingress
 [[ $(docker network inspect --format '{{.Driver}}:{{.Internal}}' "$ingress") == bridge:true ]]
-members=$(docker network inspect --format '{{range .Containers}}{{println .Name}}{{end}}' "$ingress" | sort)
+# Docker may append a blank line after the last name. Drop it before sorting.
+members=$(docker network inspect --format '{{range .Containers}}{{println .Name}}{{end}}' "$ingress" | sed '/^$/d' | LC_ALL=C sort)
 [[ "$members" == shadow-public-origin || "$members" == $'shado-edge\nshadow-public-origin' ]]
 [[ $(docker inspect --format '{{.State.Running}}:{{len .HostConfig.PortBindings}}' shadow-public-origin) == true:0 ]]
 
