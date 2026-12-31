@@ -13,7 +13,7 @@ if docker container inspect shadow-gateway >/dev/null 2>&1; then
 fi
 openssl verify -purpose sslserver -verify_ip 192.168.1.212 -CAfile "$root/authority/ca.pem" \
     "$root/leaves/$LEAF/server.pem"
-chmod 644 nginx.conf
+chmod 644 nginx.conf private.conf
 docker compose config -q
 docker compose run --rm --no-deps --pull never gateway -t
 docker compose up -d --no-deps --no-build --pull never gateway

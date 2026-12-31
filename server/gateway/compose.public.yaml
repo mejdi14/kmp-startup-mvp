@@ -1,0 +1,46 @@
+name: shadow-public-origin
+services:
+  shadow-public-origin:
+    container_name: shadow-public-origin
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    entrypoint: ["/bin/sh", "/etc/nginx/start-public.sh"]
+    command: ["-g", "daemon off;"]
+    restart: unless-stopped
+    stop_signal: SIGQUIT
+    stop_grace_period: 3m
+    user: "101:0"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 1
+    pids_limit: 24
+    ulimits:
+      core: 0
+      nofile: 1024
+    networks: [ingress, engine, assets]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./public.conf:/etc/nginx/listener.conf:ro
+      - ./start-public.sh:/etc/nginx/start-public.sh:ro
+    secrets: [shadow_access]
+    logging:
+      driver: none
+
+secrets:
+  shadow_access:
+    file: ../../keys/${KEY_ID:?select an access key ID}
+
+networks:
+  ingress:
+    external: true
+    name: shadow-public-ingress
+  engine:
+    external: true
+    name: shadow-engine_default
+  assets:
+    external: true
+    name: shadow-studio-storage_access

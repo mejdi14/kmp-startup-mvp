@@ -27,6 +27,7 @@ services:
     networks: [engine, assets]
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./private.conf:/etc/nginx/listener.conf:ro
       - ../../leaves/${LEAF:?select a leaf}:/etc/nginx/tls:ro
     logging:
       driver: local
