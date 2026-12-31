@@ -1,0 +1,53 @@
+# Separate project. The existing Supabase stack supplies only its network and
+# the selected values from its private .env. Never print expanded Compose config.
+name: shadow-studio-storage
+services:
+  storage:
+    container_name: shadow-studio-storage
+    image: supabase/storage-api:v1.112.8@sha256:7f7f2b14b0e47b30fecc79fc46603f56d411c930a474109429c68b7da5ed4ba4
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:18766:5000"
+    networks: [backend, access]
+    volumes:
+      - files:/var/lib/storage
+    environment:
+      ANON_KEY: ${ANON_KEY:?missing anonymous JWT}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY:?missing operator JWT}
+      AUTH_JWT_SECRET: ${JWT_SECRET:?missing JWT secret}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD:?missing database password}@db:5432/postgres
+      DATABASE_MAX_CONNECTIONS: "8"
+      STORAGE_PUBLIC_URL: http://127.0.0.1:18766
+      REQUEST_ALLOW_X_FORWARDED_PATH: "false"
+      FILE_SIZE_LIMIT: "50000000"
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: studio
+      GLOBAL_S3_BUCKET: assets
+      REGION: local
+      S3_PROTOCOL_ENABLED: "false"
+      IMAGE_TRANSFORMATION_ENABLED: "false"
+      LOG_LEVEL: warn
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:5000/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  backend:
+    external: true
+    name: shadow-studio-supabase_default
+  access: {}
+
+volumes:
+  files: {}
