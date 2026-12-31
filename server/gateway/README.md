@@ -91,8 +91,8 @@ and deployment directory separate. Both listeners include the same route
 allowlist, streaming proxy, single-range checks and limits in `nginx.conf`.
 Each instance enforces its own counters.
 
-A future outbound connector must terminate or tunnel **verified HTTPS** and
-target `http://shadow-public-origin:8080` with exactly
+The [mobile HTTPS edge](../edge/README.md) must terminate or tunnel
+**verified HTTPS** and target `http://shadow-public-origin:8080` with exactly
 `Host: shadow-public-origin` (no port). A wrong Host returns 421. Attach only
 the connector and origin to the dedicated internal `shadow-public-ingress`
 bridge. Give the connector separate outbound connectivity. Keep it off the
@@ -100,24 +100,26 @@ engine, Storage, database and LAN gateway networks. Never publish or forward
 the origin port. Only the origin joins the two existing backend networks for
 this path.
 
-Preserve the original paths, queries, methods, bodies, single ranges and
-client-supplied access and installation headers. Never add a key for anonymous
-visitors. Disable shared caching and request capture at every hop. Keep both
-headers and all bodies out of logs. Respect the body size and inactivity
-limits above.
+Preserve the original paths, API queries, methods, bodies, single ranges and
+client-supplied installation token on API calls. Never add credentials.
+Disable shared caching and request capture at every hop. Keep all headers
+and bodies out of logs. Respect the body size and inactivity limits above.
 
 | Allowed requests | Required headers beyond Host |
 | --- | --- |
-| API routes in the method and path allowlist | `X-Shadow-Access` and the installation's `X-Shadow-Token` |
-| Theatre v1 manifest and hash-named objects, GET only | `X-Shadow-Access` |
+| All permitted API calls including `GET /api/library` | One `X-Shadow-Token` of exactly 64 lowercase hex characters |
+| Published Theatre v1 manifest and hash-named objects, GET only, no query | None |
 | `/healthz`, `/static/theme.css`, guide and its pinned resources, GET only | None |
 
-A missing or wrong `X-Shadow-Access` on API or Theatre requests returns
-**HTTP 403** before proxying. Supply exactly 32 lowercase hex characters. NGINX
-discards the access header on every route and forwards `X-Shadow-Token` only
-to the practice API. The engine still validates the installation token.
-Upstream 401 and 403 responses pass through unchanged. The shared access key
-does not identify a user or replace the installation token.
+Both the Worker and this listener reject missing, repeated or malformed API
+tokens with 401 before proxying. Both discard any legacy `X-Shadow-Access`.
+NGINX strips the installation token from anonymous requests. The engine
+checks the token again and isolates each installation. The app opens its
+library first, then reuses that private token, including for retries and
+audio ranges. An unknown token on other API routes gets 403 from the engine.
+Anyone with a fresh token can request a new library. Keep the Worker's
+[per-source limits](../edge/README.md#source-limits), the aggregate gateway
+limits and engine capacity checks in place.
 
 ### Deploy the origin
 
@@ -129,59 +131,63 @@ to the server owner's home directory.
 ```sh
 release=$(git rev-parse HEAD)
 git archive -o "$HOME/origin-$release.tar" "$release:server/gateway" -- \
-  compose.public.yaml nginx.conf public.conf start-public.sh deploy-public.sh README.md
+  compose.public.yaml nginx.conf public.conf deploy-public.sh README.md
 ```
 
-On the server, create the bridge once. Check any existing bridge's ownership,
-members and isolation before reusing it. Use the full commit ID from above
-as `release`. Extract each release into a new physical directory.
+**Upgrading from a shared code** — follow the [edge migration order](../edge/README.md#migrate-an-existing-shared-code-deployment).
+Note the last trusted origin release and key ID from
+`~/shadow-public-origin/deployments` and record the previous Worker version.
+Stop the connector. Deploy and verify the rate-limited Worker before replacing
+this origin. Keep the connector stopped until the pair is ready. Preserve the
+old release, deployment history and `keys/` files for rollback. Never print
+key values, enable shell tracing or run `nginx -T`.
+
+On the server, create the bridge **only on first installation** with
+`docker network create --driver bridge --internal shadow-public-ingress`.
+Check an existing bridge's ownership, members and isolation before reusing it.
+Use the full commit ID as `release` and extract into a new physical directory.
 
 ```sh
-docker network create --driver bridge --internal shadow-public-ingress
+set -eu
 umask 077
 root=$HOME/shadow-public-origin
 mkdir -p "$root/releases"
 mkdir "$root/releases/${release:?set the release commit ID}"
 cd "$root/releases/$release"
 tar -xf "$HOME/origin-$release.tar"
-bash deploy-public.sh issue
+bash deploy-public.sh token-only
 ```
 
-Issuance prints only a key ID. The server-only file
-`~/shadow-public-origin/keys/KEY_ID` contains one random hex line with a final
-newline. Keep the parent directory mode 0700 and the file mode 0440 for the
-rootless container's group 0. Provision approved clients securely with the
-value only, without the newline. Keep the file on the server. Never include a
-key in source, a URL, command arguments, environment variables, build output
-or logs. Disable shell tracing and never use `nginx -T`.
-
-Run `bash deploy-public.sh KEY_ID` with the printed ID (omit `KEY_ID=`).
-The script checks rootless mode, bridge isolation, Compose and NGINX syntax
-before recreating only the origin. Startup validates the read-only mounted
-secret and writes an include to private tmpfs. A malformed key stops startup.
-Check for a running container, stable restart count and zero published ports.
+The deployment script accepts only `token-only`. It checks rootless mode,
+bridge isolation and peers, Compose and NGINX syntax before recreating only
+the origin. NGINX starts directly with two read-only configuration mounts.
+No key is issued, mounted, changed or deleted. New deployment records contain
+the commit and `token-only`. Check for a running container, stable restart
+count and zero published ports. Expect only the origin on ingress while
+the connector is stopped, then only the origin and `shado-edge`.
 
 ```sh
 docker inspect --format '{{.State.Status}} {{.RestartCount}} {{json .HostConfig.PortBindings}}' shadow-public-origin
 docker network inspect --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}' shadow-public-ingress
 ```
 
-### Rotate or roll back
+### Roll back or withdraw
 
-- From the current origin release, run `bash deploy-public.sh issue` again.
-  Coordinate client provisioning and run `bash deploy-public.sh NEW_KEY_ID`
-  during a quiet window. Only one key is active at a time. Clients with the
-  old value will receive 403. Never edit a mounted file in place.
-- Read `~/shadow-public-origin/deployments` for release and key IDs. To undo
-  a configuration change, enter the last good release and run
-  `bash deploy-public.sh CURRENT_KEY_ID`. Restore an older key only if still
-  trusted and coordinated with clients. Revoke compromised keys permanently.
+- For another token-only version, enter the previous trusted release and run
+  `bash deploy-public.sh token-only`. Keep the rate-limited Worker in place.
+- To restore shared codes, stop `shado-edge` first. Enter the previous
+  **keyed** origin release recorded in `deployments`. Use its original script
+  with `bash deploy-public.sh OLD_KEY_ID`, passing the recorded ID of a
+  still-trusted key. Verify the origin before [rolling back the Worker](../edge/README.md#withdraw-or-roll-back).
+  Check both releases before restarting the connector. Clients need the
+  matching code again. A client without a code will lose API and Theatre
+  access. If the key is compromised, keep public access disabled.
 - To withdraw public access, disable the connector and run
   `docker stop -t 180 shadow-public-origin`. Leave the private TLS gateway,
   both backends and their data intact.
 
-After a separately approved rollout, check anonymous guide and health GETs,
-403 on missing and wrong keys for both protected paths, token isolation,
-single-range audio seeking, a large upload and Theatre downloads. Check that
-unlisted routes, Storage writes and Storage query strings remain blocked and
-LAN TLS still works.
+After a separately approved rollout, check anonymous guide, health and
+Theatre GETs, 401 on absent or malformed installation tokens, separate
+libraries on two installations, single-range audio seeking and a large
+upload. Check that unlisted routes, Storage writes and Storage queries
+remain blocked and LAN TLS still works.
