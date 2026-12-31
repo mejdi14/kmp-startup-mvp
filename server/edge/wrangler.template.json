@@ -1,0 +1,12 @@
+{
+  "name": "shado",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "logpush": false,
+  "observability": { "enabled": false },
+  "vars": { "PUBLIC_HOST": "shado.<subdomain>.workers.dev" },
+  "vpc_services": [{ "binding": "ORIGIN", "service_id": "<service-id>" }]
+}

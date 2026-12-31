@@ -1,0 +1,44 @@
+name: shado-edge
+services:
+  connector:
+    container_name: shado-edge
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    pull_policy: never
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - quic
+      - --metrics
+      - 127.0.0.1:0
+      - --loglevel
+      - fatal
+      - run
+      - --token-file
+      - /run/secrets/tunnel
+    restart: unless-stopped
+    stop_grace_period: 45s
+    # In rootless Docker, group 0 can read the server owner's 0440 token.
+    user: "65532:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ulimits:
+      core: 0
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: none
+    secrets: [tunnel]
+    networks: [ingress, egress]
+
+secrets:
+  tunnel:
+    file: ../../tokens/${TOKEN_ID:?select a tunnel token file}
+
+networks:
+  ingress:
+    external: true
+    name: shadow-public-ingress
+  egress:
+    driver: bridge
